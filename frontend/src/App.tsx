@@ -66,10 +66,19 @@ function App() {
   const [error, setError] = useState('')
   const [success, setSuccess] = useState('')
   const [form, setForm] = useState<CreatePersonnelForm>(emptyForm)
-  const [token, setToken] = useState('')
+
+  const [username, setUsername] = useState('')
+  const [password, setPassword] = useState('')
+  const [rememberMe, setRememberMe] = useState(false)
+  const [authenticated, setAuthenticated] = useState(false)
+  const [authLoading, setAuthLoading] = useState(true)
+  const [loginSubmitting, setLoginSubmitting] = useState(false)
+  const [authError, setAuthError] = useState('')
+
   const [submitting, setSubmitting] = useState(false)
-  const [roleChanges, setRoleChanges] = useState<Record<string, string>> ({})
+  const [roleChanges, setRoleChanges] = useState<Record<string, string>>({})
   const [updatingOfficerId, setUpdatingOfficerId] = useState<string | null>(null)
+
   const [roadClosures, setRoadClosures] = useState<RoadClosure[]>([])
   const [closuresLoading, setClosuresLoading] = useState(true)
   const [closuresError, setClosuresError] = useState('')
@@ -79,7 +88,9 @@ function App() {
     setError('')
 
     try {
-      const response = await fetch('/api/security/v1/personnel')
+      const response = await fetch('/api/security/v1/personnel', {
+        credentials: 'include',
+      })
 
       if (!response.ok) {
         throw new Error(`Failed to load personnel. Status: ${response.status}`)
@@ -88,46 +99,81 @@ function App() {
       const data: Personnel[] = await response.json()
       setPersonnel(data)
     } catch (err) {
-      setError(
-        err instanceof Error
-          ? err.message
-          : 'An unexpected error occurred.'
-      )
+      setError(err instanceof Error ? err.message : 'An unexpected error occurred.')
     } finally {
       setLoading(false)
     }
   }
 
   const fetchRoadClosures = async () => {
-  setClosuresLoading(true)
-  setClosuresError('')
+    setClosuresLoading(true)
+    setClosuresError('')
 
-  try {
-    const response = await fetch('/api/security/v1/road-closures')
+    try {
+      const response = await fetch('/api/security/v1/road-closures', {
+        credentials: 'include',
+      })
 
-    if (!response.ok) {
-      throw new Error(
-        `Failed to load road closures. Status: ${response.status}`
+      if (!response.ok) {
+        throw new Error(`Failed to load road closures. Status: ${response.status}`)
+      }
+
+      const data: RoadClosure[] = await response.json()
+      setRoadClosures(data)
+    } catch (err) {
+      setClosuresError(
+        err instanceof Error ? err.message : 'An unexpected error occurred.'
       )
+    } finally {
+      setClosuresLoading(false)
     }
-
-    const data: RoadClosure[] = await response.json()
-    setRoadClosures(data)
-  } catch (err) {
-    setClosuresError(
-      err instanceof Error
-        ? err.message
-        : 'An unexpected error occurred.'
-    )
-  } finally {
-    setClosuresLoading(false)
   }
-}
 
   useEffect(() => {
-    void Promise.resolve().then(fetchPersonnel)
-    void fetchPersonnel()
-    void fetchRoadClosures()
+    let cancelled = false
+
+    const restoreSession = async () => {
+      try {
+        const response = await fetch('/api/security/v1/auth/me', {
+          credentials: 'include',
+        })
+
+        if (!response.ok) {
+          if (!cancelled) {
+            setAuthenticated(false)
+            setLoading(false)
+            setClosuresLoading(false)
+          }
+          return
+        }
+
+        const user = await response.json()
+
+        if (cancelled) return
+
+        setUsername(user.username ?? '')
+        setAuthenticated(true)
+
+        await Promise.all([
+          fetchPersonnel(),
+          fetchRoadClosures(),
+        ])
+      } catch {
+        if (!cancelled) {
+          setAuthenticated(false)
+          setLoading(false)
+          setClosuresLoading(false)
+        }
+      } finally {
+        if (!cancelled) setAuthLoading(false)
+      }
+    }
+
+    void restoreSession()
+
+    return () => {
+      cancelled = true
+    }
   }, [])
 
   const handleFormChange = (
@@ -135,23 +181,16 @@ function App() {
   ) => {
     const { name, value } = event.target
 
-    setForm((previous) => ({
+    setForm(previous => ({
       ...previous,
       [name]: value,
     }))
   }
 
-  const handleCreatePersonnel = async (event: FormEvent<HTMLFormElement>
-  ) => {
+  const handleCreatePersonnel = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault()
     setError('')
     setSuccess('')
-
-    if (!token.trim()) {
-      setError('Enter a Security Administrator JWT before creating personnel.')
-      return
-    }
-
     setSubmitting(true)
 
     try {
@@ -165,8 +204,8 @@ function App() {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
-          Authorization: `Bearer ${token.trim()}`,
         },
+        credentials: 'include',
         body: JSON.stringify(requestBody),
       })
 
@@ -181,11 +220,7 @@ function App() {
       setForm(emptyForm)
       await fetchPersonnel()
     } catch (err) {
-      setError(
-        err instanceof Error
-          ? err.message
-          : 'An unexpected error occurred.'
-      )
+      setError(err instanceof Error ? err.message : 'An unexpected error occurred.')
     } finally {
       setSubmitting(false)
     }
@@ -193,11 +228,6 @@ function App() {
 
   const handleAssignRole = async (officerId: string) => {
     const roleName = roleChanges[officerId]
-
-    if (!token.trim()) {
-      setError('Enter a Security Administrator JWT before updating roles.')
-      return
-    }
 
     if (!roleName) {
       setError('Please select a role.')
@@ -209,45 +239,103 @@ function App() {
     setUpdatingOfficerId(officerId)
 
     try {
-      const response = await fetch(`/api/security/v1/personnel/${officerId}/role`,
+      const response = await fetch(
+        `/api/security/v1/personnel/${officerId}/role`,
         {
           method: 'PUT',
           headers: {
             'Content-Type': 'application/json',
-            Authorization: `Bearer ${token.trim()}`,
           },
+          credentials: 'include',
           body: JSON.stringify({ roleName }),
         }
       )
 
       if (!response.ok) {
         const message = await response.text()
-        throw new Error(message || `Failed to update role. Status: ${response.status}`)
+        throw new Error(
+          message || `Failed to update role. Status: ${response.status}`
+        )
       }
 
       setSuccess('Personnel role updated successfully.')
       await fetchPersonnel()
     } catch (err) {
-      setError(
-        err instanceof Error ? err.message : 'An unexpected error occurred.'
-      )
+      setError(err instanceof Error ? err.message : 'An unexpected error occurred.')
     } finally {
       setUpdatingOfficerId(null)
     }
   }
 
+  const handleLogin = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault()
+    setAuthError('')
+    setLoginSubmitting(true)
+
+    try {
+      const response = await fetch('/api/security/v1/auth/login', {
+        method: 'POST',
+        credentials: 'include',
+        headers: {
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({
+          username: username.trim(),
+          password,
+          rememberMe,
+        }),
+      })
+
+      if (!response.ok) {
+        const result = await response.json().catch(() => ({}))
+        throw new Error(
+          result.message || `Login failed. Status: ${response.status}`
+        )
+      }
+
+      const result = await response.json()
+
+      setAuthenticated(true)
+      setUsername(result.username ?? username.trim())
+      setPassword('')
+
+      await Promise.all([
+        fetchPersonnel(),
+        fetchRoadClosures(),
+      ])
+    } catch (err) {
+      setAuthenticated(false)
+      setAuthError(err instanceof Error ? err.message : 'Unable to sign in.')
+    } finally {
+      setLoginSubmitting(false)
+    }
+  }
+
+  const handleLogout = async () => {
+    try {
+      const response = await fetch('/api/security/v1/auth/logout', {
+        method: 'POST',
+        credentials: 'include',
+      })
+
+      if (!response.ok) {
+        throw new Error('The server could not complete sign out.')
+      }
+    } catch (err) {
+      setAuthError(err instanceof Error ? err.message : 'Unable to sign out.')
+    } finally {
+      setAuthenticated(false)
+      setPersonnel([])
+      setRoadClosures([])
+      setActiveView('personnel')
+      setSuccess('')
+      setError('')
+      setPassword('')
+    }
+  }
+
   return (
     <main className="dashboard">
-      {error && (
-        <div className="error-message" role="alert">
-          {error}
-        </div>
-      )}
-      {success && (
-        <div className="success-message" role="status">
-          {success}
-        </div>
-      )}
       <header className="dashboard-header">
         <div>
           <p className="eyebrow">CITY MANAGEMENT SYSTEM</p>
@@ -256,359 +344,373 @@ function App() {
             Manage police personnel and their assigned roles.
           </p>
         </div>
-
-        {activeView === 'personnel' && (
-          <button
-            className="refresh-button"
-            onClick={() => void fetchPersonnel()}
-            disabled={loading}
-          >
-            {loading ? 'Loading...' : 'Refresh personnel'}
-          </button>
-        )}
       </header>
 
-      <section className="shared-token-section">
-        <label htmlFor="api-token">API Access JWT *
-          <input
-            id="api-token"
-            type="password"
-            value={token}
-            onChange={(event) => setToken(event.target.value)}
-            placeholder="Paste your officer or administrator JWT"
-            autoComplete="off"
-          />
-        </label>
-        <p>This token is kept only in this page's memory. It is required to access protected vehicle endpoints and perform personnel administration actions.</p>
-      </section>
+      {authLoading ? (
+        <section className="shared-token-section">
+          <p>Checking login session...</p>
+        </section>
+      ) : !authenticated ? (
+        <section className="shared-token-section login-section">
+          <h2>Sign in to Security</h2>
+          <p>Use your City Management Registration account.</p>
 
-      <nav className="dashboard-tabs" aria-label="Dashboard sections">
-        <button className={activeView === 'personnel' ? 'selected' : ''} onClick={() => setActiveView('personnel')}>Personnel</button>
-        <button className={activeView === 'vehicles' ? 'selected' : ''} onClick={() => setActiveView('vehicles')}>Police Vehicles</button>
-      </nav>
+          <form onSubmit={handleLogin} className="login-form">
+            <label htmlFor="login-username">
+              Username
+              <input
+                id="login-username"
+                value={username}
+                onChange={event => setUsername(event.target.value)}
+                autoComplete="username"
+                required
+              />
+            </label>
 
-      {activeView === 'vehicles' ? (
-        <VehicleDashboard token={token} />
+            <label htmlFor="login-password">
+              Password
+              <input
+                id="login-password"
+                type="password"
+                value={password}
+                onChange={event => setPassword(event.target.value)}
+                autoComplete="current-password"
+                required
+              />
+            </label>
+
+            <label className="remember-me">
+              <input
+                type="checkbox"
+                checked={rememberMe}
+                onChange={event => setRememberMe(event.target.checked)}
+              />
+              Remember me
+            </label>
+
+            {authError && (
+              <div className="error-message" role="alert">
+                {authError}
+              </div>
+            )}
+
+            <button type="submit" disabled={loginSubmitting}>
+              {loginSubmitting ? 'Signing in...' : 'Sign in'}
+            </button>
+          </form>
+        </section>
       ) : (
         <>
-      <section className="summary">
-        <div className="summary-card">
-          <p>Total Personnel</p>
-          <h2>{personnel.length}</h2>
-        </div>
+          <section className="shared-token-section signed-in-section">
+            <p>Signed in as <strong>{username}</strong></p>
+            <button type="button" onClick={() => void handleLogout()}>
+              Sign out
+            </button>
+          </section>
 
-        <div className="summary-card">
-          <p>Active Personnel</p>
-          <h2>{personnel.filter((person) => person.isActive).length}</h2>
-        </div>
+          {error && <div className="error-message" role="alert">{error}</div>}
+          {success && <div className="success-message" role="status">{success}</div>}
 
-        <div className="summary-card">
-          <p>Inactive Personnel</p>
-          <h2>{personnel.filter((person) => !person.isActive).length}</h2>
-        </div>
-      </section>
+          <nav className="dashboard-tabs" aria-label="Dashboard sections">
+            <button
+              className={activeView === 'personnel' ? 'selected' : ''}
+              onClick={() => setActiveView('personnel')}
+            >
+              Personnel
+            </button>
+            <button
+              className={activeView === 'vehicles' ? 'selected' : ''}
+              onClick={() => setActiveView('vehicles')}
+            >
+              Police Vehicles
+            </button>
+          </nav>
 
-      <section className="personnel-section create-section">
-        <div className="section-header">
-          <div>
-            <h2>Add Police Personnel</h2>
-            <p>Create a personnel record and assign an initial role.</p>
-          </div>
-        </div>
+          {activeView === 'vehicles' ? (
+            <VehicleDashboard />
+          ) : (
+            <>
+              <header className="dashboard-header">
+                <div>
+                  <h2>Personnel Overview</h2>
+                </div>
+                <button
+                  className="refresh-button"
+                  onClick={() => void fetchPersonnel()}
+                  disabled={loading}
+                >
+                  {loading ? 'Loading...' : 'Refresh personnel'}
+                </button>
+              </header>
 
-        <form onSubmit={handleCreatePersonnel}>
-          <div className="form-grid">
-            <label>
-              Badge Number *
-              <input
-                name="badgeNumber"
-                value={form.badgeNumber}
-                onChange={handleFormChange}
-                maxLength={30}
-                required
-              />
-            </label>
+              <section className="summary">
+                <div className="summary-card">
+                  <p>Total Personnel</p>
+                  <h2>{personnel.length}</h2>
+                </div>
+                <div className="summary-card">
+                  <p>Active Personnel</p>
+                  <h2>{personnel.filter(person => person.isActive).length}</h2>
+                </div>
+                <div className="summary-card">
+                  <p>Inactive Personnel</p>
+                  <h2>{personnel.filter(person => !person.isActive).length}</h2>
+                </div>
+              </section>
 
-            <label>
-              First Name *
-              <input
-                name="firstName"
-                value={form.firstName}
-                onChange={handleFormChange}
-                maxLength={100}
-                required
-              />
-            </label>
-
-            <label>
-              Last Name *
-              <input
-                name="lastName"
-                value={form.lastName}
-                onChange={handleFormChange}
-                maxLength={100}
-                required
-              />
-            </label>
-
-            <label>
-              Rank
-              <input
-                name="rankTitle"
-                value={form.rankTitle}
-                onChange={handleFormChange}
-                maxLength={100}
-                placeholder="e.g. Constable"
-              />
-            </label>
-
-            <label>
-              Phone
-              <input
-                name="phone"
-                value={form.phone}
-                onChange={handleFormChange}
-                maxLength={30}
-                type="tel"
-              />
-            </label>
-
-            <label>
-              Email
-              <input
-                name="email"
-                value={form.email}
-                onChange={handleFormChange}
-                maxLength={255}
-                type="email"
-              />
-            </label>
-
-            <label>
-              Hire Date
-              <input
-                name="hireDate"
-                value={form.hireDate}
-                onChange={handleFormChange}
-                type="date"
-              />
-            </label>
-
-            <label>
-              Initial Role *
-              <select
-                name="roleName"
-                value={form.roleName}
-                onChange={handleFormChange}
-                required
-              >
-                {roles.map((role) => (
-                  <option key={role} value={role}>
-                    {role}
-                  </option>
-                ))}
-              </select>
-            </label>
-
-            <label className="full-width">
-              Registration User ID (optional)
-              <input
-                name="userId"
-                value={form.userId}
-                onChange={handleFormChange}
-                maxLength={36}
-                placeholder="Enter the user's ID when available"
-              />
-            </label>
-          </div>
-
-          {error && (
-            <div className="error-message" role="alert">
-              {error}
-            </div>
-          )}
-
-          {success && (
-            <div className="success-message" role="status">
-              {success}
-            </div>
-          )}
-
-          <button
-            className="submit-button"
-            type="submit"
-            disabled={submitting}
-          >
-            {submitting ? 'Creating...' : 'Create Personnel'}
-          </button>
-        </form>
-      </section>
-
-      <section className="personnel-section">
-        <div className="section-header">
-          <div>
-            <h2>Police Personnel</h2>
-            <p>View currently registered security personnel.</p>
-          </div>
-        </div>
-
-        {error && !success && (
-          <div className="error-message" role="alert">
-            {error}
-          </div>
-        )}
-
-        {loading ? (
-          <p className="status-message">Loading personnel...</p>
-        ) : personnel.length === 0 ? (
-          <p className="status-message">
-            No personnel records were found.
-          </p>
-        ) : (
-          <div className="table-container">
-            <table>
-              <thead>
-                <tr>
-                  <th>Badge Number</th>
-                  <th>Name</th>
-                  <th>Rank</th>
-                  <th>Email</th>
-                  <th>Role</th>
-                  <th>Status</th>
-                  <th>Manange Role</th>
-                </tr>
-              </thead>
-
-              <tbody>
-                {personnel.map((person) => (
-                  <tr key={person.officerId}>
-                    <td>{person.badgeNumber}</td>
-                    <td>
-                      {person.firstName} {person.lastName}
-                    </td>
-                    <td>{person.rankTitle || '—'}</td>
-                    <td>{person.email || '—'}</td>
-                    <td>{person.currentRole || 'Unassigned'}</td>
-                    <td>
-                      <span
-                        className={`status-badge ${
-                          person.isActive ? 'active' : 'inactive'
-                        }`}
-                      >
-                        {person.isActive ? 'Active' : 'Inactive'}
-                      </span>
-                    </td>
-                    <td>
-                      <div className="role-actions">
-                        <select
-                          value={
-                            roleChanges[person.officerId] ??
-                            person.currentRole ??
-                            'Police Officer'
-                          }
-                          onChange={(event) =>
-                            setRoleChanges((previous) => ({
-                              ...previous,
-                              [person.officerId]: event.target.value,
-                            }))
-                          }
-                        >
-                          {roles.map((role) => (
-                            <option key={role} value={role}>
-                              {role}
-                            </option>
-                          ))}
-                        </select>
-
-                        <button
-                          className="update-role-button"
-                          onClick={() => void handleAssignRole(person.officerId)}
-                          disabled={
-                            updatingOfficerId === person.officerId ||
-                            (roleChanges[person.officerId] ?? person.currentRole ?? 'Police Officer') ===
-                              (person.currentRole ?? 'Police Officer')
-                          }
-                        >
-                          {updatingOfficerId === person.officerId
-                            ? 'Updating...'
-                            : 'Update Role'}
-                        </button>
-                      </div>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        )}
-      </section>
-        </>
-      )}
-      <section className="personnel-section road-closures-section">
-        <div className="section-header">
-          <div>
-            <h2>Road Closure Notifications</h2>
-            <p>View currently active road closures and their locations.</p>
-          </div>
-
-          <button
-            className="refresh-button"
-            onClick={() => void fetchRoadClosures()}
-            disabled={closuresLoading}
-          >
-            {closuresLoading ? 'Loading...' : 'Refresh Closures'}
-          </button>
-        </div>
-
-        {closuresError && (
-          <div className="error-message" role="alert">
-            {closuresError}
-          </div>
-        )}
-
-        {closuresLoading ? (
-          <p className="status-message">Loading road closures...</p>
-        ) : roadClosures.length === 0 ? (
-          <p className="status-message">
-            There are currently no active road closures.
-          </p>
-        ) : (
-          <div className="road-closure-list">
-            {roadClosures.map((closure) => (
-              <article className="road-closure-card" key={closure.closureId}>
-                <div className="road-closure-header">
-                  <h3>{closure.roadName}</h3>
-                  <span className="status-badge active">
-                    {closure.status}
-                  </span>
+              <section className="personnel-section create-section">
+                <div className="section-header">
+                  <div>
+                    <h2>Add Police Personnel</h2>
+                    <p>Create a personnel record and assign an initial role.</p>
+                  </div>
                 </div>
 
-                <p>{closure.description}</p>
+                <form onSubmit={handleCreatePersonnel}>
+                  <div className="form-grid">
+                    <label>
+                      Badge Number *
+                      <input
+                        name="badgeNumber"
+                        value={form.badgeNumber}
+                        onChange={handleFormChange}
+                        maxLength={30}
+                        required
+                      />
+                    </label>
 
-                <p>
-                  <strong>Location:</strong> {closure.location}
-                </p>
+                    <label>
+                      First Name *
+                      <input
+                        name="firstName"
+                        value={form.firstName}
+                        onChange={handleFormChange}
+                        maxLength={100}
+                        required
+                      />
+                    </label>
 
-                <p>
-                  <strong>Started:</strong>{' '}
-                  {new Date(closure.startDate).toLocaleString()}
-                </p>
+                    <label>
+                      Last Name *
+                      <input
+                        name="lastName"
+                        value={form.lastName}
+                        onChange={handleFormChange}
+                        maxLength={100}
+                        required
+                      />
+                    </label>
 
-                <p>
-                  <strong>Expected End:</strong>{' '}
-                  {closure.endDate
-                    ? new Date(closure.endDate).toLocaleString()
-                    : 'Unknown'}
-                </p>
+                    <label>
+                      Rank
+                      <input
+                        name="rankTitle"
+                        value={form.rankTitle}
+                        onChange={handleFormChange}
+                        maxLength={100}
+                        placeholder="e.g. Constable"
+                      />
+                    </label>
 
-                <p className="closure-updated">
-                  Last updated: {new Date(closure.lastUpdated).toLocaleString()}
-                </p>
-              </article>
-            ))}
-          </div>
-        )}
-      </section>
+                    <label>
+                      Phone
+                      <input
+                        name="phone"
+                        value={form.phone}
+                        onChange={handleFormChange}
+                        maxLength={30}
+                        type="tel"
+                      />
+                    </label>
+
+                    <label>
+                      Email
+                      <input
+                        name="email"
+                        value={form.email}
+                        onChange={handleFormChange}
+                        maxLength={255}
+                        type="email"
+                      />
+                    </label>
+
+                    <label>
+                      Hire Date
+                      <input
+                        name="hireDate"
+                        value={form.hireDate}
+                        onChange={handleFormChange}
+                        type="date"
+                      />
+                    </label>
+
+                    <label>
+                      Initial Role *
+                      <select
+                        name="roleName"
+                        value={form.roleName}
+                        onChange={handleFormChange}
+                        required
+                      >
+                        {roles.map(role => (
+                          <option key={role} value={role}>{role}</option>
+                        ))}
+                      </select>
+                    </label>
+
+                    <label className="full-width">
+                      Registration User ID (optional)
+                      <input
+                        name="userId"
+                        value={form.userId}
+                        onChange={handleFormChange}
+                        maxLength={36}
+                        placeholder="Enter the user's ID when available"
+                      />
+                    </label>
+                  </div>
+
+                  <button className="submit-button" type="submit" disabled={submitting}>
+                    {submitting ? 'Creating...' : 'Create Personnel'}
+                  </button>
+                </form>
+              </section>
+
+              <section className="personnel-section">
+                <div className="section-header">
+                  <h2>Police Personnel</h2>
+                  <p>View currently registered security personnel.</p>
+                </div>
+
+                {loading ? (
+                  <p className="status-message">Loading personnel...</p>
+                ) : personnel.length === 0 ? (
+                  <p className="status-message">No personnel records were found.</p>
+                ) : (
+                  <div className="table-container">
+                    <table>
+                      <thead>
+                        <tr>
+                          <th>Badge Number</th>
+                          <th>Name</th>
+                          <th>Rank</th>
+                          <th>Email</th>
+                          <th>Role</th>
+                          <th>Status</th>
+                          <th>Manage Role</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {personnel.map(person => (
+                          <tr key={person.officerId}>
+                            <td>{person.badgeNumber}</td>
+                            <td>{person.firstName} {person.lastName}</td>
+                            <td>{person.rankTitle || '—'}</td>
+                            <td>{person.email || '—'}</td>
+                            <td>{person.currentRole || 'Unassigned'}</td>
+                            <td>
+                              <span className={`status-badge ${person.isActive ? 'active' : 'inactive'}`}>
+                                {person.isActive ? 'Active' : 'Inactive'}
+                              </span>
+                            </td>
+                            <td>
+                              <div className="role-actions">
+                                <select
+                                  aria-label={`Role for ${person.badgeNumber}`}
+                                  value={
+                                    roleChanges[person.officerId] ??
+                                    person.currentRole ??
+                                    'Police Officer'
+                                  }
+                                  onChange={event => setRoleChanges(previous => ({
+                                    ...previous,
+                                    [person.officerId]: event.target.value,
+                                  }))}
+                                >
+                                  {roles.map(role => (
+                                    <option key={role} value={role}>{role}</option>
+                                  ))}
+                                </select>
+                                <button
+                                  className="update-role-button"
+                                  onClick={() => void handleAssignRole(person.officerId)}
+                                  disabled={
+                                    updatingOfficerId === person.officerId ||
+                                    (roleChanges[person.officerId] ??
+                                      person.currentRole ??
+                                      'Police Officer') ===
+                                      (person.currentRole ?? 'Police Officer')
+                                  }
+                                >
+                                  {updatingOfficerId === person.officerId
+                                    ? 'Updating...'
+                                    : 'Update Role'}
+                                </button>
+                              </div>
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                )}
+              </section>
+            </>
+          )}
+
+          <section className="personnel-section road-closures-section">
+            <div className="section-header">
+              <div>
+                <h2>Road Closure Notifications</h2>
+                <p>View currently active road closures and their locations.</p>
+              </div>
+              <button
+                className="refresh-button"
+                onClick={() => void fetchRoadClosures()}
+                disabled={closuresLoading}
+              >
+                {closuresLoading ? 'Loading...' : 'Refresh Closures'}
+              </button>
+            </div>
+
+            {closuresError && (
+              <div className="error-message" role="alert">{closuresError}</div>
+            )}
+
+            {closuresLoading ? (
+              <p className="status-message">Loading road closures...</p>
+            ) : roadClosures.length === 0 ? (
+              <p className="status-message">There are currently no active road closures.</p>
+            ) : (
+              <div className="road-closure-list">
+                {roadClosures.map(closure => (
+                  <article className="road-closure-card" key={closure.closureId}>
+                    <div className="road-closure-header">
+                      <h3>{closure.roadName}</h3>
+                      <span className="status-badge active">{closure.status}</span>
+                    </div>
+                    <p>{closure.description}</p>
+                    <p><strong>Location:</strong> {closure.location}</p>
+                    <p>
+                      <strong>Started:</strong>{' '}
+                      {new Date(closure.startDate).toLocaleString()}
+                    </p>
+                    <p>
+                      <strong>Expected End:</strong>{' '}
+                      {closure.endDate
+                        ? new Date(closure.endDate).toLocaleString()
+                        : 'Unknown'}
+                    </p>
+                    <p className="closure-updated">
+                      Last updated: {new Date(closure.lastUpdated).toLocaleString()}
+                    </p>
+                  </article>
+                ))}
+              </div>
+            )}
+          </section>
+        </>
+      )}
     </main>
   )
 }
