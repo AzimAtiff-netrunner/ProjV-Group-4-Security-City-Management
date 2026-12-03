@@ -1,11 +1,4 @@
-import {
-  describe,
-  it,
-  expect,
-  vi,
-  beforeEach,
-  afterEach,
-} from 'vitest'
+import {describe, it, expect, vi, beforeEach, afterEach} from 'vitest'
 import { render, screen, fireEvent, waitFor } from '@testing-library/react'
 import App from '../App'
 
@@ -49,40 +42,62 @@ const roadClosures = [
   },
 ]
 
+const authenticatedUser = {
+  authenticated: true,
+  userId: 'user-1',
+  username: 'testadmin',
+  roles: ['Security Administrator'],
+}
+
 const successfulResponse = (data: unknown): Response => ({
   ok: true,
   status: 200,
   json: async () => data,
+  text: async () => '',
 }) as Response
+
+function mockAuthenticatedFetch() {
+  return vi.fn((input: RequestInfo | URL, _init?: RequestInit) => {
+    const url = String(input)
+
+    if (url.includes('/auth/me')) {
+      return Promise.resolve(successfulResponse(authenticatedUser))
+    }
+
+    if (url.includes('/auth/logout')) {
+      return Promise.resolve(successfulResponse({ message: 'Logged out' }))
+    }
+
+    if (url.includes('/road-closures')) {
+      return Promise.resolve(successfulResponse(roadClosures))
+    }
+
+    if (url.endsWith('/personnel')) {
+      return Promise.resolve(successfulResponse(personnel))
+    }
+
+    return Promise.resolve(successfulResponse({}))
+  })
+}
 
 describe('Security Admin Dashboard', () => {
   beforeEach(() => {
-    vi.stubGlobal(
-      'fetch',
-      vi.fn().mockImplementation((url: string) => {
-        if (url.includes('/road-closures')) {
-          return Promise.resolve(successfulResponse(roadClosures))
-        }
-
-        return Promise.resolve(successfulResponse(personnel))
-      })
-    )
+    vi.stubGlobal('fetch', mockAuthenticatedFetch())
   })
 
   afterEach(() => {
     vi.unstubAllGlobals()
   })
 
-  it('renders the dashboard', async () => {
+  it('renders the dashboard and restores an authenticated session', async () => {
     render(<App />)
 
     expect(
-      screen.getByRole('heading', {
-        name: 'Security Administration',
-      })
+      screen.getByRole('heading', { name: 'Security Administration' })
     ).toBeInTheDocument()
 
     expect(await screen.findByText('B1001')).toBeInTheDocument()
+    expect(screen.getByText(/Signed in as/)).toBeInTheDocument()
   })
 
   it('displays personnel returned by the API', async () => {
@@ -95,74 +110,142 @@ describe('Security Admin Dashboard', () => {
   })
 
   it('displays an error when personnel cannot be loaded', async () => {
-    vi.mocked(fetch).mockImplementation((input: RequestInfo | URL) => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn((input: RequestInfo | URL) => {
+        const url = String(input)
+
+        if (url.includes('/auth/me')) {
+          return Promise.resolve(successfulResponse(authenticatedUser))
+        }
+
+        if (url.includes('/road-closures')) {
+          return Promise.resolve(successfulResponse(roadClosures))
+        }
+
+        if (url.endsWith('/personnel')) {
+          return Promise.resolve({
+            ok: false,
+            status: 500,
+            json: async () => ({}),
+            text: async () => 'Personnel service failed',
+          } as Response)
+        }
+
+        return Promise.resolve(successfulResponse({}))
+      })
+    )
+
+    render(<App />)
+
+    expect(
+      await screen.findByText(/Failed to load personnel|Personnel service failed/)
+    ).toBeInTheDocument()
+  })
+
+  it('displays the login form when no session exists', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn((input: RequestInfo | URL) => {
+        if (String(input).includes('/auth/me')) {
+          return Promise.resolve({
+            ok: false,
+            status: 401,
+            json: async () => ({ authenticated: false }),
+            text: async () => '',
+          } as Response)
+        }
+
+        return Promise.resolve(successfulResponse({}))
+      })
+    )
+
+    render(<App />)
+
+    expect(await screen.findByLabelText('Username')).toBeInTheDocument()
+    expect(screen.getByLabelText('Password')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Sign in' })).toBeInTheDocument()
+  })
+
+  it('signs in through the Security authentication endpoint', async () => {
+    const fetchMock = vi.fn((input: RequestInfo | URL, _init?: RequestInit) => {
       const url = String(input)
+
+      if (url.includes('/auth/me')) {
+        return Promise.resolve({
+          ok: false,
+          status: 401,
+          json: async () => ({ authenticated: false }),
+          text: async () => '',
+        } as Response)
+      }
+
+      if (url.includes('/auth/login')) {
+        return Promise.resolve(successfulResponse({
+          authenticated: true,
+          username: 'testadmin',
+          roles: ['Security Administrator'],
+        }))
+      }
+
       if (url.includes('/road-closures')) {
         return Promise.resolve(successfulResponse(roadClosures))
       }
 
-      return Promise.resolve({
-        ok: false,
-        status: 500,
-        json: async () => ({})
-      } as Response)
+      if (url.endsWith('/personnel')) {
+        return Promise.resolve(successfulResponse(personnel))
+      }
+
+      return Promise.resolve(successfulResponse({}))
     })
+
+    vi.stubGlobal('fetch', fetchMock)
 
     render(<App />)
 
-    expect(
-      await screen.findAllByText(/Failed to load personnel/)
-    ).not.toHaveLength(0)
+    fireEvent.change(await screen.findByLabelText('Username'), {
+      target: { value: 'testadmin' },
+    })
+    fireEvent.change(screen.getByLabelText('Password'), {
+      target: { value: 'password123' },
+    })
+    fireEvent.click(screen.getByRole('button', { name: 'Sign in' }))
+
+    expect(await screen.findByText('B1001')).toBeInTheDocument()
+
+    const loginRequest = fetchMock.mock.calls.find(([url]) =>
+      String(url).includes('/auth/login')
+    )
+
+    expect(loginRequest?.[1]).toEqual(expect.objectContaining({
+      method: 'POST',
+      credentials: 'include',
+      body: JSON.stringify({
+        username: 'testadmin',
+        password: 'password123',
+        rememberMe: false,
+      }),
+    }))
   })
 
-  it('requires a JWT before creating personnel', async () => {
+  it('logs out through the Security authentication endpoint', async () => {
+    const fetchMock = vi.mocked(fetch)
     render(<App />)
 
     await screen.findByText('B1001')
+    fireEvent.click(screen.getByRole('button', { name: 'Sign out' }))
 
-    fireEvent.change(screen.getByLabelText('Badge Number *'), {
-      target: { value: 'B1002' },
+    await waitFor(() => {
+      expect(fetchMock).toHaveBeenCalledWith(
+        '/api/security/v1/auth/logout',
+        expect.objectContaining({
+          method: 'POST',
+          credentials: 'include',
+        })
+      )
     })
 
-    fireEvent.change(screen.getByLabelText('First Name *'), {
-      target: { value: 'Jane' },
-    })
-
-    fireEvent.change(screen.getByLabelText('Last Name *'), {
-      target: { value: 'Doe' },
-    })
-
-    fireEvent.click(
-      screen.getByRole('button', { name: 'Create Personnel' })
-    )
-
-    expect(
-      await screen.findAllByText(/Enter a Security Administrator JWT/)
-    ).not.toHaveLength(0)
-  })
-
-  it('requires a JWT before updating a role', async () => {
-    render(<App />)
-
-    const row = await screen.findByText('B1001')
-
-    const tableRow = row.closest('tr')
-    expect(tableRow).not.toBeNull()
-
-    const roleSelect = tableRow!.querySelector('select')
-    expect(roleSelect).not.toBeNull()
-
-    fireEvent.change(roleSelect!, {
-      target: { value: 'Sergeant' },
-    })
-
-    fireEvent.click(
-      screen.getByRole('button', { name: 'Update Role' })
-    )
-
-    expect(
-      await screen.findAllByText(/Enter a Security Administrator JWT/)
-    ).not.toHaveLength(0)
+    expect(await screen.findByText('Sign in to Security')).toBeInTheDocument()
   })
 
   it('displays road closures returned by the API', async () => {
@@ -173,18 +256,31 @@ describe('Security Admin Dashboard', () => {
   })
 
   it('displays an error when road closures cannot be loaded', async () => {
-    vi.mocked(fetch).mockImplementation((input: RequestInfo | URL) => {
-      const url = String(input)
-      if (url.includes('/road-closures')) {
-        return Promise.resolve({
-          ok: false,
-          status: 500,
-          json: async () => ({}),
-        } as Response)
-      }
+    vi.stubGlobal(
+      'fetch',
+      vi.fn((input: RequestInfo | URL) => {
+        const url = String(input)
 
-      return Promise.resolve(successfulResponse(personnel))
-    })
+        if (url.includes('/auth/me')) {
+          return Promise.resolve(successfulResponse(authenticatedUser))
+        }
+
+        if (url.includes('/road-closures')) {
+          return Promise.resolve({
+            ok: false,
+            status: 500,
+            json: async () => ({}),
+            text: async () => '',
+          } as Response)
+        }
+
+        if (url.endsWith('/personnel')) {
+          return Promise.resolve(successfulResponse(personnel))
+        }
+
+        return Promise.resolve(successfulResponse({}))
+      })
+    )
 
     render(<App />)
 
@@ -198,20 +294,18 @@ describe('Security Admin Dashboard', () => {
 
     await screen.findByText('King Street')
 
-    const roadClosureRequests = vi.mocked(fetch).mock.calls.filter(
+    const initialRequests = vi.mocked(fetch).mock.calls.filter(
       ([url]) => String(url).includes('/road-closures')
     ).length
 
-    fireEvent.click(
-      screen.getByRole('button', { name: /Refresh Closures/i })
-    )
+    fireEvent.click(screen.getByRole('button', { name: /Refresh Closures/i }))
 
     await waitFor(() => {
       const updatedRequests = vi.mocked(fetch).mock.calls.filter(
         ([url]) => String(url).includes('/road-closures')
       ).length
 
-      expect(updatedRequests).toBeGreaterThan(roadClosureRequests)
+      expect(updatedRequests).toBeGreaterThan(initialRequests)
     })
   })
 })
