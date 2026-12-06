@@ -327,3 +327,19 @@ INSERT INTO police_application (
     'Former Municipal Bylaw Enforcement Officer, De-escalation Training',
     4, 'Approved', UTC_TIMESTAMP(6) - INTERVAL 5 DAY
   );
+
+
+
+-- Links a Security call to the road closure Transport created for it.
+-- Transport returns its own integer id on create; it is required for the
+-- PATCH /api/transport/v1/road-closures/{id} update and resolve operations.
+CREATE TABLE IF NOT EXISTS transport_road_closure_mapping (
+  id                         INT         NOT NULL AUTO_INCREMENT,
+  security_call_id           CHAR(36)    NOT NULL,
+  transport_road_closure_id  INT         NOT NULL,
+  created_at                 DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6),
+  updated_at                 DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6),
+  PRIMARY KEY (id),
+  UNIQUE KEY uq_transport_mapping_security_call (security_call_id),
+  CONSTRAINT ck_transport_mapping_id CHECK (transport_road_closure_id > 0)
+) ENGINE=InnoDB;

@@ -1,5 +1,6 @@
 using CmSecurityService.Data;
 using CmSecurityService.Forwarding;
+using CmSecurityService.Forwarding.Authentication;
 using CmSecurityService.Calls;
 using CmSecurityService.Common;
 using CmSecurityService.Incidents;
@@ -216,6 +217,21 @@ builder.Services.AddHttpClient("Registration", client =>
     client.Timeout = TimeSpan.FromSeconds(15);
     client.DefaultRequestHeaders.Add("Accept", "application/json");
 });
+
+// Registration service account token is shared by outbound service integrations.
+builder.Services.AddSingleton<IRegistrationTokenProvider, RegistrationTokenProvider>();
+
+// Transport integration: only road-closure create, update, and resolve operations.
+var transportUrl = builder.Configuration["Services:TransportServiceUrl"]
+    ?? "https://rg-public-transport.azurewebsites.net/";
+
+builder.Services.AddHttpClient<ITransportServiceClient, TransportServiceClient>(client =>
+{
+    client.BaseAddress = new Uri(transportUrl);
+    client.Timeout = TimeSpan.FromSeconds(15);
+    client.DefaultRequestHeaders.Add("Accept", "application/json");
+});
+builder.Services.AddScoped<ITransportForwardingService, TransportForwardingService>();
 
 var app = builder.Build();
 
