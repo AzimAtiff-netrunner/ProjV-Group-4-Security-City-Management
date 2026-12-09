@@ -2,11 +2,16 @@ using CmSecurityService.Models;
 using CmSecurityService.Vehicles;
 using Microsoft.EntityFrameworkCore;
 using CmSecurityService.Applications;
+using CmSecurityService.Forwarding.Entities;
 
 namespace CmSecurityService.Data;
 
 public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(options)
 {
+
+    public DbSet<TransportRoadClosureMapping> TransportRoadClosureMappings
+    => Set<TransportRoadClosureMapping>();
+
     public DbSet<Officer> Officers => Set<Officer>();
 
     public DbSet<Role> Roles => Set<Role>();
@@ -163,5 +168,43 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
             e.HasIndex(x => x.Status).HasDatabaseName("ix_police_application_status");
             e.HasIndex(x => x.SubmittedAt).HasDatabaseName("ix_police_application_submitted_at");
         });
+
+        b.Entity<TransportRoadClosureMapping>(e =>
+        {
+            e.ToTable("transport_road_closure_mapping");
+
+            e.HasKey(x => x.Id);
+
+            e.Property(x => x.Id)
+                .HasColumnName("id")
+                .ValueGeneratedOnAdd();
+
+             e.Property(x => x.SecurityCallId)
+                .HasColumnName("security_call_id")
+                .HasColumnType("char(36)")
+                .IsRequired();
+
+            e.Property(x => x.TransportRoadClosureId)
+                .HasColumnName("transport_road_closure_id")
+                .IsRequired();
+
+            e.Property(x => x.CreatedAt)
+                .HasColumnName("created_at")
+                .HasPrecision(6)
+                .HasDefaultValueSql("CURRENT_TIMESTAMP(6)")
+                .ValueGeneratedOnAdd();
+
+            e.Property(x => x.UpdatedAt)
+                .HasColumnName("updated_at")
+                .HasPrecision(6)
+                .HasDefaultValueSql("CURRENT_TIMESTAMP(6)");
+
+            // one transport closure mapping per security call
+            e.HasIndex(x => x.SecurityCallId)
+                .IsUnique()
+                .HasDatabaseName("uq_transport_mapping_security_call");
+        });
+
+        
     }
 }

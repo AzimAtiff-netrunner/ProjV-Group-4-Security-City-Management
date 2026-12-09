@@ -1,6 +1,7 @@
 import { useEffect, useState, type ChangeEvent, type FormEvent } from 'react'
 import './App.css'
 import VehicleDashboard from './VehicleDashboard'
+import RoadClosureDashboard from './RoadClosureDashboard'
 
 interface Personnel {
   officerId: string
@@ -61,7 +62,7 @@ const roles = [
 
 function App() {
   const [personnel, setPersonnel] = useState<Personnel[]>([])
-  const [activeView, setActiveView] = useState<'personnel' | 'vehicles'>('personnel')
+  const [activeView, setActiveView] = useState<'personnel' | 'vehicles' | 'road-closures'>('personnel')
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
   const [success, setSuccess] = useState('')
@@ -424,10 +425,18 @@ function App() {
             >
               Police Vehicles
             </button>
+            <button
+              className={activeView === 'road-closures' ? 'selected' : ''}
+              onClick={() => setActiveView('road-closures')}
+            >
+              Road Closures
+            </button>
           </nav>
 
           {activeView === 'vehicles' ? (
             <VehicleDashboard />
+          ) : activeView === 'road-closures' ? (
+            <RoadClosureDashboard />
           ) : (
             <>
               <header className="dashboard-header">
@@ -658,57 +667,59 @@ function App() {
             </>
           )}
 
-          <section className="personnel-section road-closures-section">
-            <div className="section-header">
-              <div>
-                <h2>Road Closure Notifications</h2>
-                <p>View currently active road closures and their locations.</p>
+          {activeView !== 'road-closures' && (
+            <section className="personnel-section road-closures-section">
+              <div className="section-header">
+                <div>
+                  <h2>Road Closure Notifications</h2>
+                  <p>View currently active road closures and their locations.</p>
+                </div>
+                <button
+                  className="refresh-button"
+                  onClick={() => void fetchRoadClosures()}
+                  disabled={closuresLoading}
+                >
+                  {closuresLoading ? 'Loading...' : 'Refresh Closures'}
+                </button>
               </div>
-              <button
-                className="refresh-button"
-                onClick={() => void fetchRoadClosures()}
-                disabled={closuresLoading}
-              >
-                {closuresLoading ? 'Loading...' : 'Refresh Closures'}
-              </button>
-            </div>
 
-            {closuresError && (
-              <div className="error-message" role="alert">{closuresError}</div>
-            )}
+              {closuresError && (
+                <div className="error-message" role="alert">{closuresError}</div>
+              )}
 
-            {closuresLoading ? (
-              <p className="status-message">Loading road closures...</p>
-            ) : roadClosures.length === 0 ? (
-              <p className="status-message">There are currently no active road closures.</p>
-            ) : (
-              <div className="road-closure-list">
-                {roadClosures.map(closure => (
-                  <article className="road-closure-card" key={closure.closureId}>
-                    <div className="road-closure-header">
-                      <h3>{closure.roadName}</h3>
-                      <span className="status-badge active">{closure.status}</span>
-                    </div>
-                    <p>{closure.description}</p>
-                    <p><strong>Location:</strong> {closure.location}</p>
-                    <p>
-                      <strong>Started:</strong>{' '}
-                      {new Date(closure.startDate).toLocaleString()}
-                    </p>
-                    <p>
-                      <strong>Expected End:</strong>{' '}
-                      {closure.endDate
-                        ? new Date(closure.endDate).toLocaleString()
-                        : 'Unknown'}
-                    </p>
-                    <p className="closure-updated">
-                      Last updated: {new Date(closure.lastUpdated).toLocaleString()}
-                    </p>
-                  </article>
-                ))}
-              </div>
-            )}
-          </section>
+              {closuresLoading ? (
+                <p className="status-message">Loading road closures...</p>
+              ) : roadClosures.length === 0 ? (
+                <p className="status-message">There are currently no active road closures.</p>
+              ) : (
+                <div className="road-closure-list">
+                  {roadClosures.map(closure => (
+                    <article className="road-closure-card" key={closure.closureId}>
+                      <div className="road-closure-header">
+                        <h3>{closure.roadName}</h3>
+                        <span className="status-badge active">{closure.status}</span>
+                      </div>
+                      <p>{closure.description}</p>
+                      <p><strong>Location:</strong> {closure.location}</p>
+                      <p>
+                        <strong>Started:</strong>{' '}
+                        {new Date(closure.startDate).toLocaleString()}
+                      </p>
+                      <p>
+                        <strong>Expected End:</strong>{' '}
+                        {closure.endDate
+                          ? new Date(closure.endDate).toLocaleString()
+                          : 'Unknown'}
+                      </p>
+                      <p className="closure-updated">
+                        Last updated: {new Date(closure.lastUpdated).toLocaleString()}
+                      </p>
+                    </article>
+                  ))}
+                </div>
+              )}
+            </section>
+          )}
         </>
       )}
     </main>

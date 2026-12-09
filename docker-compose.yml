@@ -9,6 +9,9 @@ services:
       ASPNETCORE_ENVIRONMENT: Development
       ASPNETCORE_HTTP_PORTS: "8080"
       Registration__BaseUrl: "https://cm-rs-api-gbgrffa8h5e5fdcy.canadaeast-01.azurewebsites.net/"
+      Registration__ServiceAccount__Username: ${REGISTRATION_SERVICE_USERNAME:?set REGISTRATION_SERVICE_USERNAME in .env}
+      Registration__ServiceAccount__Password: ${REGISTRATION_SERVICE_PASSWORD:?set REGISTRATION_SERVICE_PASSWORD in .env}
+      Services__TransportServiceUrl: ${TRANSPORT_SERVICE_URL:-https://rg-public-transport.azurewebsites.net/}
       Frontend__Origin: "http://localhost:5173"
       SecurityService__ServiceName: Security
       SecurityService__ExternalServiceTimeoutSeconds: "10"
