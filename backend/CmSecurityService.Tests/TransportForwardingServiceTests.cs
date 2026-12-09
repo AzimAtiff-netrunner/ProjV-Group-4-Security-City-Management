@@ -1,11 +1,22 @@
 using CmSecurityService.Calls;
 using CmSecurityService.Forwarding;
 using Microsoft.Extensions.Logging.Abstractions;
-
+using Microsoft.EntityFrameworkCore;
+using CmSecurityService.Data;
 namespace CmSecurityService.Tests;
+
 
 public class TransportForwardingServiceTests
 {
+
+
+    private static AppDbContext CreateDb()
+    {
+        var options = new DbContextOptionsBuilder<AppDbContext>()
+            .UseInMemoryDatabase(Guid.NewGuid().ToString())
+            .Options;
+        return new AppDbContext(options);
+    }
     private sealed class StubTransportClient : ITransportServiceClient
     {
         public List<TransportRoadClosurePayload> CreateRequests { get; } = new();
@@ -20,21 +31,25 @@ public class TransportForwardingServiceTests
                 true,
                 201,
                 payload.ExternalId,
-                "{}"));
+                "{\"id\": 42}"));
         }
 
+    public List<int> UpdatedIds { get; } = new();
+
         public Task<TransportRoadClosureResult> SendRoadClosureUpdateAsync(
+            int transportRoadClosureId,
             TransportRoadClosureUpdatePayload payload,
             string externalId,
             CancellationToken cancellationToken = default)
-        {
+        {   
+            UpdatedIds.Add(transportRoadClosureId);
             UpdateRequests.Add(payload);
             return Task.FromResult(new TransportRoadClosureResult(
                 true,
                 200,
                 externalId,
                 "{}"));
-        }
+}
     }
 
     [Fact]
@@ -46,7 +61,8 @@ public class TransportForwardingServiceTests
         var service = new TransportForwardingService(
             calls,
             transport,
-            NullLogger<TransportForwardingService>.Instance);
+            CreateDb(),
+        NullLogger<TransportForwardingService>.Instance);
         var request = new RoadClosureForwardingRequest
         {
             Address = new CmSecurityService.Vehicles.Address
@@ -89,10 +105,12 @@ public class TransportForwardingServiceTests
     public async Task CreateRoadClosure_WhenCallDoesNotExist_DoesNotCallTransport()
     {
         var transport = new StubTransportClient();
+        var calls = new InMemoryCallQueryService();
         var service = new TransportForwardingService(
-            new InMemoryCallQueryService(),
+            calls,
             transport,
-            NullLogger<TransportForwardingService>.Instance);
+            CreateDb(),
+    NullLogger<TransportForwardingService>.Instance);
 
         var result = await service.CreateRoadClosureAsync(
             Guid.NewGuid(),
