@@ -7,13 +7,10 @@ namespace CmSecurityService.Models;
 public class Officer
 {
     [Key]
-    [Column("officer_id", TypeName = "char")]
-    [MaxLength(36)]
-    [DatabaseGenerated(DatabaseGeneratedOption.Identity)]
-    public string OfficerId { get; set; } = string.Empty;
+    [Column("officer_id")]
+    public string OfficerId { get; set; } = Guid.NewGuid().ToString();
 
-    [Column("user_id", TypeName = "char")]
-    [MaxLength(36)]
+    [Column("user_id")]
     public string? UserId { get; set; }
 
     [Column("badge_number")]
@@ -34,13 +31,13 @@ public class Officer
     [Column("email")]
     public string? Email { get; set; }
 
-    [Column("hire_date", TypeName = "date")]
+    [Column("hire_date")]
     public DateOnly? HireDate { get; set; }
 
-    [Column("is_active", TypeName = "tinyint(1)")]
+    [Column("is_active")]
     public bool IsActive { get; set; } = true;
 
-    [Column("created_at", TypeName = "datetime(6)")]
+    [Column("created_at")]
     [DatabaseGenerated(DatabaseGeneratedOption.Identity)]
     public DateTime CreatedAt { get; set; }
 }

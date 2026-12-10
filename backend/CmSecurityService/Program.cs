@@ -29,7 +29,7 @@ if (string.IsNullOrWhiteSpace(connectionString))
 }
 
 builder.Services.AddDbContext<AppDbContext>(options =>
-    options.UseMySql(connectionString, new MySqlServerVersion(new Version(8, 4, 0))));
+    options.UseMySql(connectionString, new MySqlServerVersion(new Version(8, 0, 36))));
 
 // Register View Incidents Service (#216)
 builder.Services.AddIncidentViewing();
@@ -39,7 +39,7 @@ builder.Services.AddSingleton<IRoadClosureService, InMemoryRoadClosureService>()
 // Register 9-1-1 Call Forwarding Client & Service (#219)
 builder.Services.AddHttpClient<IEmergencyServiceClient, EmergencyServiceClient>(client =>
 {
-    var emergencyUrl = builder.Configuration["Services:EmergencyServiceUrl"] ?? "http://localhost:5050";
+    var emergencyUrl = builder.Configuration["Services:EmergencyServiceUrl"] ?? "http://localhost:5000";
     client.BaseAddress = new Uri(emergencyUrl);
     client.Timeout = TimeSpan.FromSeconds(10);
     client.DefaultRequestHeaders.Add("Accept", "application/json");
@@ -170,3 +170,11 @@ app.MapControllers();
 app.Run();
 
 public partial class Program { }
+
+
+
+
+
+
+
+
