@@ -26,7 +26,7 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
 
     public DbSet<PoliceApplication> PoliceApplications => Set<PoliceApplication>();
 
-    protected override void OnModelCreating(ModelBuilder b)
+        protected override void OnModelCreating(ModelBuilder b)
     {
         b.Entity<Vehicle>(e =>
         {
@@ -92,7 +92,7 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
         {
             e.ToTable("incident");
             e.HasKey(x => x.IncidentId);
-            e.Property(x => x.IncidentId).HasColumnName("incident_id").ValueGeneratedOnAdd();
+            e.Property(x => x.IncidentId).HasColumnName("incident_id").HasColumnType("char(36)").ValueGeneratedOnAdd();
             e.Property(x => x.IncidentTypeId).HasColumnName("incident_type_id");
             e.Property(x => x.IncidentStatusId).HasColumnName("incident_status_id");
             e.Property(x => x.Title).HasColumnName("incident_title").HasMaxLength(200).IsRequired();
@@ -104,6 +104,23 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
                 .HasForeignKey(x => x.IncidentTypeId).OnDelete(DeleteBehavior.Restrict);
             e.HasOne(x => x.IncidentStatus).WithMany()
                 .HasForeignKey(x => x.IncidentStatusId).OnDelete(DeleteBehavior.Restrict);
+        });
+
+        b.Entity<Officer>(e =>
+        {
+            e.ToTable("officer");
+            e.HasKey(x => x.OfficerId);
+            e.Property(x => x.OfficerId).HasColumnName("officer_id").HasMaxLength(36).IsFixedLength().ValueGeneratedNever();
+            e.Property(x => x.UserId).HasColumnName("user_id").HasMaxLength(36).IsFixedLength();
+            e.Property(x => x.BadgeNumber).HasColumnName("badge_number").IsRequired();
+            e.Property(x => x.FirstName).HasColumnName("first_name").IsRequired();
+            e.Property(x => x.LastName).HasColumnName("last_name").IsRequired();
+            e.Property(x => x.RankTitle).HasColumnName("rank_title");
+            e.Property(x => x.Phone).HasColumnName("phone");
+            e.Property(x => x.Email).HasColumnName("email");
+            e.Property(x => x.HireDate).HasColumnName("hire_date").HasColumnType("date");
+            e.Property(x => x.IsActive).HasColumnName("is_active");
+            e.Property(x => x.CreatedAt).HasColumnName("created_at").HasPrecision(6).ValueGeneratedOnAdd();
         });
 
         b.Entity<Role>(e =>
@@ -123,9 +140,9 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
 
             e.HasKey(x => x.OfficerRoleId);
 
-            e.Property(x => x.OfficerRoleId).HasColumnName("officer_role_id").HasColumnType("char(36)").ValueGeneratedNever();
+            e.Property(x => x.OfficerRoleId).HasColumnName("officer_role_id").HasMaxLength(36).IsFixedLength().ValueGeneratedNever();
 
-            e.Property(x => x.OfficerId).HasColumnName("officer_id").HasColumnType("char(36)").IsRequired();
+            e.Property(x => x.OfficerId).HasColumnName("officer_id").HasMaxLength(36).IsFixedLength().IsRequired();
 
             e.Property(x => x.RoleId).HasColumnName("role_id").IsRequired();
 
@@ -148,7 +165,7 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
             e.ToTable("police_application");
             e.HasKey(x => x.ApplicationId);
             e.Property(x => x.ApplicationId).HasColumnName("application_id").HasColumnType("char(36)").ValueGeneratedOnAdd();
-            e.Property(x => x.UserId).HasColumnName("user_id").HasColumnType("char(36)");
+            e.Property(x => x.UserId).HasColumnName("user_id").HasMaxLength(36).IsFixedLength();
             e.Property(x => x.FirstName).HasColumnName("first_name").HasMaxLength(100).IsRequired();
             e.Property(x => x.LastName).HasColumnName("last_name").HasMaxLength(100).IsRequired();
             e.Property(x => x.Email).HasColumnName("email").HasMaxLength(255).IsRequired();
@@ -160,7 +177,7 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
             e.Property(x => x.Status).HasColumnName("status").HasMaxLength(20)
                 .HasConversion<string>().IsRequired();
             e.Property(x => x.ReviewerNotes).HasColumnName("reviewer_notes").HasMaxLength(500);
-            e.Property(x => x.ReviewedByOfficerId).HasColumnName("reviewed_by_officer_id").HasColumnType("char(36)");
+            e.Property(x => x.ReviewedByOfficerId).HasColumnName("reviewed_by_officer_id").HasMaxLength(36).IsFixedLength();
             e.Property(x => x.SubmittedAt).HasColumnName("submitted_at").HasPrecision(6).ValueGeneratedOnAdd();
             e.Property(x => x.ReviewedAt).HasColumnName("reviewed_at").HasPrecision(6);
             e.HasOne(x => x.ReviewedByOfficer).WithMany()
@@ -208,3 +225,7 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
         
     }
 }
+
+
+
+
