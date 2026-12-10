@@ -25,6 +25,40 @@ interface Call {
 }
 
 /** What the Security service returns for every road-closure operation, success or not. */
+interface PoliceVehicle {
+  id: string
+  callsign: string
+  licensePlate: string
+  status: string
+}
+
+async function requestVehicles(): Promise<PoliceVehicle[]> {
+  const response = await fetch('/api/security/v1/vehicles?page=1&pageSize=100', {
+    credentials: 'include',
+  })
+  if (!response.ok) return []
+  const result = await response.json()
+  return Array.isArray(result) ? result : result.items ?? []
+}
+
+async function dispatchPoliceVehicle(vehicle: PoliceVehicle): Promise<PoliceVehicle> {
+  const response = await fetch(`/api/security/v1/vehicles/${vehicle.id}`, {
+    method: 'PUT',
+    credentials: 'include',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      callsign: vehicle.callsign,
+      licensePlate: vehicle.licensePlate,
+      status: 'Dispatched',
+    }),
+  })
+  const body: unknown = await response.json().catch(() => null)
+  if (!response.ok) {
+    throw new Error(messageFrom(body, `Could not dispatch vehicle (${response.status}).`))
+  }
+  return body as PoliceVehicle
+}
+
 interface ClosureResult {
   success: boolean
   httpStatusCode: number
@@ -336,6 +370,47 @@ function ClosureEditor({ call, initialForm, onDraftChange, onClosureChange }: Cl
   const [success, setSuccess] = useState('')
   const [failure, setFailure] = useState('')
 
+  const [vehicles, setVehicles] = useState<PoliceVehicle[]>([])
+  const [selectedVehicleId, setSelectedVehicleId] = useState('')
+  const [dispatchBusy, setDispatchBusy] = useState(false)
+  const [dispatchMsg, setDispatchMsg] = useState('')
+  const [dispatchErr, setDispatchErr] = useState('')
+
+  const eligibleVehicles = vehicles.filter(
+    v => v.status === 'Available' || v.status === 'OnPatrol'
+  )
+
+  useEffect(() => {
+    void requestVehicles().then(list => {
+      setVehicles(list)
+      const firstReady = list.find(v => v.status === 'Available' || v.status === 'OnPatrol')
+      setSelectedVehicleId(firstReady ? firstReady.id : '')
+    })
+  }, [call.id])
+
+  async function assignPoliceVehicle() {
+    const target = eligibleVehicles.find(v => v.id === selectedVehicleId)
+    if (!target) {
+      setDispatchErr('Only Available or OnPatrol vehicles can be dispatched.')
+      return
+    }
+    setDispatchErr('')
+    setDispatchMsg('')
+    setDispatchBusy(true)
+    try {
+      const updated = await dispatchPoliceVehicle(target)
+      const nextList = vehicles.map(v => (v.id === updated.id ? updated : v))
+      setVehicles(nextList)
+      const nextReady = nextList.find(v => v.status === 'Available' || v.status === 'OnPatrol')
+      setSelectedVehicleId(nextReady ? nextReady.id : '')
+      setDispatchMsg(`Dispatched ${updated.callsign} (${updated.licensePlate}) to ${call.location}.`)
+    } catch (err) {
+      setDispatchErr(err instanceof Error ? err.message : 'Failed to dispatch police vehicle.')
+    } finally {
+      setDispatchBusy(false)
+    }
+  }
+
   const [emBusy, setEmBusy] = useState<'EMS' | 'Fire' | null>(null)
   const [emNotes, setEmNotes] = useState('')
   const [emResult, setEmResult] = useState<EmergencyForwardResult | null>(null)
@@ -449,6 +524,40 @@ function ClosureEditor({ call, initialForm, onDraftChange, onClosureChange }: Cl
           Call {call.id.slice(0, 8)} · {call.callType} · {call.status}
         </small>
       </div>
+
+      <fieldset className="closure-form" disabled={dispatchBusy}>
+        <legend>Police Unit Dispatch</legend>
+        <div className="closure-field">
+          <label htmlFor={`police-unit-${call.id}`}>Assign patrol vehicle</label>
+          <select
+            id={`police-unit-${call.id}`}
+            value={selectedVehicleId}
+            onChange={e => setSelectedVehicleId(e.target.value)}
+          >
+            {eligibleVehicles.length === 0 ? (
+              <option value="">No available or on-patrol vehicles</option>
+            ) : (
+              eligibleVehicles.map(v => (
+                <option key={v.id} value={v.id}>
+                  {v.callsign} ({v.licensePlate}) - {v.status}
+                </option>
+              ))
+            )}
+          </select>
+        </div>
+        <div className="closure-actions">
+          <button
+            type="button"
+            className="submit-button"
+            disabled={dispatchBusy || eligibleVehicles.length === 0 || !selectedVehicleId}
+            onClick={() => void assignPoliceVehicle()}
+          >
+            {dispatchBusy ? 'Dispatching...' : 'Dispatch Police Car'}
+          </button>
+        </div>
+        {dispatchErr && <div className="error-message" role="alert">{dispatchErr}</div>}
+        {dispatchMsg && <div className="success-message" role="status">{dispatchMsg}</div>}
+      </fieldset>
 
       <fieldset className="closure-form" disabled={emBusy !== null}>
         <legend>Emergency Services Dispatch (EMS / Fire)</legend>
