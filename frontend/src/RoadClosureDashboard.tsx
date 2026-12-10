@@ -1,4 +1,4 @@
-import { useEffect, useId, useMemo, useState, type ReactNode } from 'react'
+﻿import { useEffect, useId, useMemo, useState, type ReactNode } from 'react'
 import './RoadClosureDashboard.css'
 import {
   emptyRoadClosureForm,
@@ -104,6 +104,43 @@ async function requestCalls(): Promise<Call[]> {
 
   const result = await response.json()
   return Array.isArray(result) ? result : result.items ?? []
+}
+
+interface EmergencyForwardResult {
+  forwardingId: string
+  callId: string
+  targetService: string
+  status: string
+  externalReferenceId: string | null
+  errorMessage: string | null
+  attemptedAtUtc: string
+  attemptCount: number
+}
+
+async function sendEmergencyForward(
+  call: Call,
+  targetService: 'EMS' | 'Fire',
+  dispatcherNotes: string
+): Promise<EmergencyForwardResult> {
+  const response = await fetch(`/api/security/v1/calls/${call.id}/forward`, {
+    method: 'POST',
+    credentials: 'include',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      callId: call.id,
+      targetService,
+      incidentType: targetService === 'EMS' ? 'Medical' : 'Fire',
+      address: call.location,
+      dispatcherNotes: dispatcherNotes.trim() || call.description,
+    }),
+  })
+
+  const body: unknown = await response.json().catch(() => null)
+  if (body && typeof body === 'object' && 'status' in body) {
+    return body as EmergencyForwardResult
+  }
+
+  throw new Error(messageFrom(body, `Emergency forwarding failed (${response.status}).`))
 }
 
 export default function RoadClosureDashboard() {
@@ -213,7 +250,7 @@ export default function RoadClosureDashboard() {
                       <strong>{call.location}</strong>
                       <small>{call.description}</small>
                       <small>
-                        {call.callType} · {call.status} · {formatTime(call.receivedAt)}
+                        {call.callType} Â· {call.status} Â· {formatTime(call.receivedAt)}
                       </small>
                     </span>
                     {known && (
@@ -298,6 +335,27 @@ function ClosureEditor({ call, initialForm, onDraftChange, onClosureChange }: Cl
   const [confirmingResolve, setConfirmingResolve] = useState(false)
   const [success, setSuccess] = useState('')
   const [failure, setFailure] = useState('')
+
+  const [emBusy, setEmBusy] = useState<'EMS' | 'Fire' | null>(null)
+  const [emNotes, setEmNotes] = useState('')
+  const [emResult, setEmResult] = useState<EmergencyForwardResult | null>(null)
+  const [emError, setEmError] = useState('')
+
+  async function forwardToEmergency(targetService: 'EMS' | 'Fire') {
+    setEmError('')
+    setEmBusy(targetService)
+    try {
+      const result = await sendEmergencyForward(call, targetService, emNotes)
+      setEmResult(result)
+      if (result.status !== 'Forwarded') {
+        setEmError(result.errorMessage ?? `Emergency service returned status: ${result.status}`)
+      }
+    } catch (err) {
+      setEmError(err instanceof Error ? err.message : 'Emergency forwarding failed.')
+    } finally {
+      setEmBusy(null)
+    }
+  }
 
   const setField = (key: keyof RoadClosureFormState) => (event: { target: { value: string } }) => {
     const next = { ...form, [key]: event.target.value }
@@ -384,13 +442,49 @@ function ClosureEditor({ call, initialForm, onDraftChange, onClosureChange }: Cl
 
   return (
     <div className="closure-editor">
-      <div className="closure-editor-title">
+            <div className="closure-editor-title">
         <h3>{call.location}</h3>
         <p>{call.description}</p>
         <small>
           Call {call.id.slice(0, 8)} · {call.callType} · {call.status}
         </small>
       </div>
+
+      <fieldset className="closure-form" disabled={emBusy !== null}>
+        <legend>Emergency Services Dispatch (EMS / Fire)</legend>
+        <div className="closure-field">
+          <label htmlFor={`em-notes-${call.id}`}>Dispatcher notes (optional)</label>
+          <input
+            id={`em-notes-${call.id}`}
+            type="text"
+            placeholder={call.description || 'Notes for EMS / Fire responders'}
+            value={emNotes}
+            onChange={e => setEmNotes(e.target.value)}
+          />
+        </div>
+        <div className="closure-actions">
+          <button
+            type="button"
+            className="submit-button"
+            onClick={() => void forwardToEmergency('EMS')}
+          >
+            {emBusy === 'EMS' ? 'Sending to EMS...' : 'Send to EMS'}
+          </button>
+          <button
+            type="button"
+            className="closure-resolve-button solid"
+            onClick={() => void forwardToEmergency('Fire')}
+          >
+            {emBusy === 'Fire' ? 'Sending to Fire...' : 'Send to Fire'}
+          </button>
+        </div>
+        {emError && <div className="error-message" role="alert">{emError}</div>}
+        {emResult && emResult.status === 'Forwarded' && (
+          <div className="success-message" role="status">
+            Forwarded to {emResult.targetService} · Ref: {emResult.externalReferenceId} (Attempt #{emResult.attemptCount})
+          </div>
+        )}
+      </fieldset>
 
       <ol className="closure-lifecycle" aria-label="Closure status">
         {steps.map((label, index) => (
@@ -578,3 +672,4 @@ function ClosureEditor({ call, initialForm, onDraftChange, onClosureChange }: Cl
     </div>
   )
 }
+
