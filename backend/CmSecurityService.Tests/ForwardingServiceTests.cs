@@ -1,4 +1,4 @@
-﻿using CmSecurityService.Forwarding;
+using CmSecurityService.Forwarding;
 using Microsoft.Extensions.Logging.Abstractions;
 
 namespace CmSecurityService.Tests;
@@ -21,14 +21,14 @@ public class ForwardingServiceTests
             }
 
             return Task.FromResult<EmergencyServiceResponse?>(
-                new EmergencyServiceResponse($"EMG-{CallCount:D4}", "Accepted", DateTime.UtcNow));
+                new EmergencyServiceResponse($"EMG-{CallCount:D4}", null, "Accepted"));
         }
     }
 
     [Theory]
     [InlineData("Structure Fire", "Heavy smoke on 2nd floor", true, "Fire")]
     [InlineData("Medical", "Unconscious person near lobby", true, "EMS")]
-    [InlineData("Noise Complaint", "Loud music after midnight", false, "Police")]
+    [InlineData("Noise Complaint", "Loud music after midnight", false, "")]
     public void ClassifyCall_IdentifiesFireAndEmsAccurately(
         string type, string desc, bool expectedForward, string expectedTarget)
     {
@@ -45,8 +45,9 @@ public class ForwardingServiceTests
     {
         var stubClient = new StubEmergencyClient { ShouldSucceed = true };
         var service = new InMemoryForwardingService(stubClient, NullLogger<InMemoryForwardingService>.Instance);
+        var callId = Guid.NewGuid();
 
-        var result = await service.ForwardCallAsync(new ForwardCallRequest(101, "Fire", "Kitchen fire"));
+        var result = await service.ForwardCallAsync(new ForwardCallRequest(callId, "Fire", DispatcherNotes: "Kitchen fire"));
 
         Assert.Equal("Forwarded", result.Status);
         Assert.Equal("EMG-0001", result.ExternalReferenceId);
@@ -59,7 +60,8 @@ public class ForwardingServiceTests
     {
         var stubClient = new StubEmergencyClient { ShouldSucceed = false };
         var service = new InMemoryForwardingService(stubClient, NullLogger<InMemoryForwardingService>.Instance);
-        var request = new ForwardCallRequest(202, "EMS", "Sprained ankle");
+        var callId = Guid.NewGuid();
+        var request = new ForwardCallRequest(callId, "EMS", DispatcherNotes: "Sprained ankle");
 
         var firstAttempt = await service.ForwardCallAsync(request);
         Assert.Equal("Failed", firstAttempt.Status);
@@ -76,5 +78,20 @@ public class ForwardingServiceTests
         var duplicateAttempt = await service.ForwardCallAsync(request);
         Assert.Equal("EMG-0002", duplicateAttempt.ExternalReferenceId);
         Assert.Equal(2, stubClient.CallCount);
+    }
+
+    [Fact]
+    public async Task UpdateCallStatus_WhenCallExists_UpdatesStatusAndReferenceId()
+    {
+        var stubClient = new StubEmergencyClient { ShouldSucceed = true };
+        var service = new InMemoryForwardingService(stubClient, NullLogger<InMemoryForwardingService>.Instance);
+        var callId = Guid.NewGuid();
+
+        await service.ForwardCallAsync(new ForwardCallRequest(callId, "Fire"));
+        var updated = service.UpdateCallStatus(callId, new UpdateCallStatusRequest("Dispatched", "EMG-0001", "Unit en route"));
+
+        Assert.NotNull(updated);
+        Assert.Equal("Dispatched", updated.Status);
+        Assert.Equal("EMG-0001", updated.ExternalReferenceId);
     }
 }
