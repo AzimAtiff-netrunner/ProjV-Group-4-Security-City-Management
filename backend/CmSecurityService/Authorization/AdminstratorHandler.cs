@@ -1,4 +1,4 @@
-using CmSecurityService.Authorization;
+
 using CmSecurityService.Data;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.EntityFrameworkCore;
@@ -18,10 +18,15 @@ public class SecurityAdministratorHandler : AuthorizationHandler<AdministratorRe
         AuthorizationHandlerContext context,
         AdministratorRequirement requirement)
     {
-        // Registration puts the user's ID in the JWT subclaim.
-        string? userId = context.User.FindFirst("sub")?.Value;
-        Console.WriteLine($"JWT sub claim: {userId}");
+        // check the trusted registration role claim first
+        if (context.User.IsInRole("Security Administrator"))
+        {
+            context.Succeed(requirement);
+            return;
+        }
 
+        // preserve the existing local officer authorization
+        string? userId = context.User.FindFirst("sub")?.Value;
 
         if (string.IsNullOrWhiteSpace(userId))
             return;
