@@ -8,5 +8,55 @@ services:
     environment:
       ASPNETCORE_ENVIRONMENT: Development
       ASPNETCORE_HTTP_PORTS: "8080"
+      Registration__BaseUrl: "https://cm-rs-api-gbgrffa8h5e5fdcy.canadaeast-01.azurewebsites.net/"
+      Registration__ServiceAccount__Username: ${REGISTRATION_SERVICE_USERNAME:?set REGISTRATION_SERVICE_USERNAME in .env}
+      Registration__ServiceAccount__Password: ${REGISTRATION_SERVICE_PASSWORD:?set REGISTRATION_SERVICE_PASSWORD in .env}
+      Services__TransportServiceUrl: ${TRANSPORT_SERVICE_URL:-https://rg-public-transport.azurewebsites.net/}
+      Frontend__Origin: "http://localhost:5173"
       SecurityService__ServiceName: Security
       SecurityService__ExternalServiceTimeoutSeconds: "10"
+      Jwt__Secret: ${JWT_SECRET:?set JWT_SECRET in .env}
+      Jwt__Issuer: ${JWT_ISSUER:-CmRegistrationService}
+      Jwt__Audience: ${JWT_AUDIENCE:-CmRegistrationClients}
+      ConnectionStrings__DefaultConnection: "Server=mysql;Port=3306;Database=security_db;User=security_app;Password=${MYSQL_PASSWORD};GuidFormat=None;"
+    depends_on:
+      mysql:
+        condition: service_healthy
+      db-seed:
+        condition: service_completed_successfully
+
+  mysql:
+    image: mysql:8.4
+    container_name: security-mysql
+    restart: unless-stopped
+    environment:
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:?set password in .env}
+      MYSQL_DATABASE: security_db
+      MYSQL_USER: security_app
+      MYSQL_PASSWORD: ${MYSQL_PASSWORD:?set password in .env}
+    ports:
+      - "3307:3306"
+    volumes:
+      - security_mysql_data:/var/lib/mysql
+      - ./backend/CmSecurityService/Database/security_db.sql:/docker-entrypoint-initdb.d/01-security_db.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "mysqladmin ping -h 127.0.0.1 -uroot -p\"$${MYSQL_ROOT_PASSWORD}\" --silent"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 30s
+
+  db-seed:
+    image: mysql:8.4
+    depends_on:
+      mysql:
+        condition: service_healthy
+    environment:
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD}
+    volumes:
+      - ./backend/CmSecurityService/Database/dev_seed.sql:/seed/dev_seed.sql:ro
+    command: sh -c 'mysql -h mysql -uroot -p"$$MYSQL_ROOT_PASSWORD" < /seed/dev_seed.sql'
+    restart: "no"
+
+volumes:
+  security_mysql_data:

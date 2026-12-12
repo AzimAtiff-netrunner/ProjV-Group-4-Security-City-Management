@@ -1,4 +1,5 @@
-﻿using CmSecurityService.Forwarding;
+using CmSecurityService.Forwarding;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 
 namespace CmSecurityService.Controllers;
@@ -28,12 +29,12 @@ public class ForwardingController : ControllerBase
         });
     }
 
-    [HttpPost("{id:int}/forward")]
+    [HttpPost("{id:guid}/forward")]
     [ProducesResponseType(typeof(ForwardingRecord), StatusCodes.Status200OK)]
     [ProducesResponseType(typeof(ForwardingRecord), StatusCodes.Status502BadGateway)]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
     public async Task<IActionResult> ForwardCall(
-        int id,
+        Guid id,
         [FromBody] ForwardCallRequest request,
         CancellationToken cancellationToken)
     {
@@ -42,9 +43,10 @@ public class ForwardingController : ControllerBase
             return BadRequest(new { message = "Route call ID must match request CallId." });
         }
 
-        if (request.TargetService is not ("Fire" or "EMS"))
+        if (!request.TargetService.Equals("emergency", StringComparison.OrdinalIgnoreCase) &&
+            request.TargetService is not ("Fire" or "EMS"))
         {
-            return BadRequest(new { message = "TargetService must be either 'Fire' or 'EMS'." });
+            return BadRequest(new { message = "TargetService must be 'emergency', 'Fire', or 'EMS'." });
         }
 
         var result = await _forwardingService.ForwardCallAsync(request, cancellationToken);
@@ -57,9 +59,31 @@ public class ForwardingController : ControllerBase
         return Ok(result);
     }
 
+    [HttpPut("{id:guid}/status")]
+    [Authorize]
+    [ProducesResponseType(typeof(ForwardingRecord), StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status403Forbidden)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    public IActionResult UpdateCallStatus(Guid id, [FromBody] UpdateCallStatusRequest request)
+    {
+        var serviceClaim = User.FindFirst("service")?.Value;
+        if (!string.Equals(serviceClaim, "emergency", StringComparison.OrdinalIgnoreCase))
+        {
+            return Forbid();
+        }
+
+        var updated = _forwardingService.UpdateCallStatus(id, request);
+        if (updated is null)
+        {
+            return NotFound(new { message = $"No forwarded call found with ID '{id}'." });
+        }
+
+        return Ok(updated);
+    }
+
     [HttpGet("forwarding-history")]
     [ProducesResponseType(typeof(IReadOnlyList<ForwardingRecord>), StatusCodes.Status200OK)]
-    public IActionResult GetHistory([FromQuery] int? callId = null)
+    public IActionResult GetHistory([FromQuery] Guid? callId = null)
     {
         return Ok(_forwardingService.GetForwardingHistory(callId));
     }
