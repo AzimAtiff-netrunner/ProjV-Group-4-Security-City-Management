@@ -1,0 +1,163 @@
+.closure-dashboard {
+  margin-top: 28px;
+}
+
+.closure-heading-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 16px;
+  margin-bottom: 22px;
+}
+.closure-heading-row h2 { margin: 0 0 6px; color: #1e293b; font-size: 24px; }
+.closure-subtitle { margin: 0; color: #64748b; font-size: 14px; }
+
+.closure-content-grid {
+  display: grid;
+  grid-template-columns: minmax(280px, 0.8fr) minmax(0, 1.4fr);
+  gap: 18px;
+  align-items: start;
+}
+
+.closure-panel {
+  min-width: 0;
+  padding: 22px;
+  border: 1px solid #e2e8f0;
+  border-radius: 8px;
+  background: #fff;
+}
+.closure-panel h3 { margin: 0 0 12px; color: #1e293b; font-size: 18px; }
+
+.closure-sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}
+
+.closure-filter { display: block; margin-bottom: 12px; }
+.closure-filter input,
+.closure-field input,
+.closure-field textarea {
+  width: 100%;
+  min-height: 40px;
+  padding: 9px 11px;
+  border: 1px solid #cbd5e1;
+  border-radius: 6px;
+  background: #fff;
+  color: #1e293b;
+  font: inherit;
+  font-size: 14px;
+}
+.closure-field textarea { resize: vertical; }
+.closure-filter input:focus,
+.closure-field input:focus,
+.closure-field textarea:focus { outline: 2px solid #93c5fd; border-color: #2563eb; }
+.closure-field input[aria-invalid='true'],
+.closure-field textarea[aria-invalid='true'] { border-color: #b91c1c; }
+
+.closure-empty { padding: 18px 0; color: #64748b; font-size: 13px; }
+
+.closure-call-list { display: flex; flex-direction: column; gap: 8px; max-height: 620px; overflow-y: auto; }
+.closure-call-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  padding: 13px 12px;
+  border: 1px solid #e2e8f0;
+  border-radius: 7px;
+  background: #fff;
+  text-align: left;
+  cursor: pointer;
+}
+.closure-call-row:hover,
+.closure-call-row.selected { border-color: #93c5fd; background: #f8fbff; }
+.closure-call-copy { display: flex; flex: 1; min-width: 0; flex-direction: column; gap: 4px; }
+.closure-call-copy strong { color: #1e293b; font-size: 14px; }
+.closure-call-copy small { overflow: hidden; color: #64748b; font-size: 12px; text-overflow: ellipsis; white-space: nowrap; }
+
+.closure-badge { padding: 5px 8px; border-radius: 20px; font-size: 11px; font-weight: 700; white-space: nowrap; }
+.closure-badge.active,
+.closure-badge.unknown { color: #92400e; background: #fef3c7; }
+.closure-badge.resolved { color: #166534; background: #dcfce7; }
+
+.closure-empty-state { padding: 18px 0; color: #64748b; font-size: 14px; }
+.closure-empty-state p { margin: 0; }
+
+.closure-editor { display: flex; flex-direction: column; gap: 18px; }
+.closure-editor-title h3 { margin: 0 0 6px; }
+.closure-editor-title p { margin: 0 0 6px; color: #475569; font-size: 14px; }
+.closure-editor-title small { color: #64748b; font-size: 12px; }
+
+/* The three stages are a real sequence, so they are shown as steps. */
+.closure-lifecycle { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin: 0; padding: 0; list-style: none; }
+.closure-lifecycle li { display: flex; flex-direction: column; gap: 2px; padding: 10px 12px; border-top: 4px solid #e2e8f0; color: #64748b; font-size: 13px; font-weight: 600; }
+.closure-lifecycle li small { font-weight: 400; font-size: 12px; }
+.closure-lifecycle li.done { border-top-color: #16a34a; color: #166534; }
+.closure-lifecycle li.current { border-top-color: #d97706; background: #fffbeb; color: #1e293b; }
+.closure-lifecycle li.current:last-child { border-top-color: #16a34a; background: #f0fdf4; }
+
+.closure-editor .error-message,
+.closure-editor .success-message { margin: 0; }
+
+.closure-form { display: flex; flex-direction: column; gap: 18px; }
+.closure-form fieldset { display: flex; flex-direction: column; gap: 14px; min-width: 0; margin: 0; padding: 0; border: 0; }
+.closure-form legend { margin-bottom: 10px; padding: 0; color: #1e293b; font-size: 15px; font-weight: 700; }
+
+.closure-field { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.closure-field label { color: #334155; font-size: 13px; font-weight: 600; }
+.closure-field-error { margin: 0; color: #b91c1c; font-size: 12px; }
+.closure-field-hint { margin: 0; color: #64748b; font-size: 12px; }
+
+.closure-row { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
+.closure-row-address { grid-template-columns: 130px minmax(0, 1fr) 150px; }
+.closure-row-3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.closure-row-4 { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+
+.closure-more { padding-top: 14px; border-top: 1px solid #e2e8f0; }
+.closure-more summary { margin-bottom: 14px; color: #1e293b; font-size: 14px; font-weight: 600; cursor: pointer; }
+
+.closure-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
+.closure-actions .submit-button { margin-top: 0; }
+.closure-confirm { display: flex; flex-wrap: wrap; gap: 8px; }
+
+.closure-resolve-button {
+  padding: 11px 20px;
+  border: 1px solid #16a34a;
+  border-radius: 6px;
+  background: #fff;
+  color: #166534;
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.closure-resolve-button:hover:not(:disabled) { background: #f0fdf4; }
+.closure-resolve-button.solid { background: #16a34a; color: #fff; }
+.closure-resolve-button.solid:hover:not(:disabled) { background: #15803d; }
+.closure-resolve-button:disabled { opacity: 0.6; cursor: not-allowed; }
+.closure-cancel-button {
+  padding: 11px 16px;
+  border: 1px solid #cbd5e1;
+  border-radius: 6px;
+  background: #fff;
+  color: #334155;
+  font-size: 14px;
+  cursor: pointer;
+}
+.closure-note { margin: 0; color: #64748b; font-size: 13px; }
+
+@media (max-width: 850px) {
+  .closure-content-grid { grid-template-columns: 1fr; }
+}
+@media (max-width: 640px) {
+  .closure-heading-row { align-items: flex-start; flex-direction: column; }
+  .closure-panel { padding: 16px; }
+  .closure-row,
+  .closure-row-address,
+  .closure-row-3,
+  .closure-row-4,
+  .closure-lifecycle { grid-template-columns: 1fr; }
+}
